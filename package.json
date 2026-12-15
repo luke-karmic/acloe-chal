@@ -1,0 +1,41 @@
+{
+  "name": "kerbwise-orders",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env.local src/main.ts",
+    "start": "tsx --env-file-if-exists=.env.local src/main.ts",
+    "migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "check": "node check/check.js http://localhost:3000",
+    "check:real": "node check/check.js http://localhost:3000 --real"
+  },
+  "dependencies": {
+    "fastify": "^5.12.9",
+    "pg": "^8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.15.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.18.1",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.1"
+  },
+  "engines": {
+    "node": ">=22.12 <23"
+  },
+  "packageManager": "pnpm@10.13.1"
+}

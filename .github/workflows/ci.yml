@@ -1,0 +1,62 @@
+# The same checks as `pnpm verify`, plus the tests that need Postgres.
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Format, lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
+  integration:
+    name: Tests against Postgres, and the challenge checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: kerbwise
+          POSTGRES_PASSWORD: kerbwise
+          POSTGRES_DB: kerbwise
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U kerbwise" --health-interval 2s
+          --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:integration
+      - run: cp .env.example .env.local && pnpm migrate
+      - name: Start the API and run check.js
+        run: |
+          pnpm start &
+          for i in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 1; done
+          pnpm check
