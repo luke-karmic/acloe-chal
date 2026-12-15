@@ -85,3 +85,15 @@ export async function listOpenReviewItems(
     eventId: r.event_id,
   }));
 }
+
+/** True when an open item was found and closed. */
+export async function resolveReviewItem(
+  db: Queryable,
+  id: string,
+): Promise<boolean> {
+  const result = await db.query(
+    'UPDATE review_items SET resolved_at = now() WHERE id = $1 AND resolved_at IS NULL',
+    [id],
+  );
+  return result.rowCount === 1;
+}

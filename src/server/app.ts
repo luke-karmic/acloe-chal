@@ -30,7 +30,14 @@ export function buildApp(config: Config, pool: pg.Pool): FastifyInstance {
     reply.status(404).send({ error: 'not found' }),
   );
 
-  app.get('/health', () => ({ ok: true }));
+  app.get('/health', async (_request, reply) => {
+    try {
+      await pool.query('SELECT 1');
+      return { ok: true };
+    } catch {
+      return reply.status(503).send({ ok: false });
+    }
+  });
   void app.register(orderRoutes, { pool });
   void app.register(webhookRoutes, { pool, secret: config.webhookSecret });
   void app.register(adminRoutes, { pool, adminToken: config.adminToken });

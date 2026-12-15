@@ -1,11 +1,13 @@
-**Subject:** Order 1057 (£240): what happened
+**Subject:** Order 1057 (£240)
 
 Hi Hannah,
 
-Brindlepay told us about the payment, but our system turned it away. We were restarting at 2:20, and when Brindlepay retried, our own "too old" rule refused it. That is a bug on our side, and likely the cause of the other two this week too (I have only seen Monday's log).
+For the shop: Brindlepay told us the customer paid. We failed to record it. She should not pay again.
 
-It is safe to keep selling: no money is lost. Until I fix it, check any pending order against the Brindlepay app. Order 1058 looks like a double tap; please cancel it.
+Why: the message arrived during our 2:20 update and we couldn't take it. Brindlepay retried, but our "too old" rule refused every retry. That is our bug. I've only seen Monday's log, so I can't yet say the other two cases match.
 
-I'm confirming the £240 in Brindlepay now. If it shows, I'll mark 1057 paid by hand, and the fix goes out before Brindlepay's next retry, around 11pm.
+Next: I'll check £240 in Brindlepay, then mark 1057 paid by hand today. Order 1058, created a second earlier, looks like an accidental double tap. It shows no payment; I'll confirm.
+
+Selling is safe. Until the fix is live, check pending orders in Brindlepay, and no updates in trading hours.
 
 Luke

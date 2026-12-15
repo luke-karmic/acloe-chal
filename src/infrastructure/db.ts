@@ -3,7 +3,14 @@ import pg from 'pg';
 export type Queryable = Pick<pg.Pool, 'query'>;
 
 export function createPool(databaseUrl: string): pg.Pool {
-  return new pg.Pool({ connectionString: databaseUrl, max: 10 });
+  // Brindlepay gives us 5 seconds. A stuck database must turn into a fast 500
+  // (which Brindlepay retries) rather than a silent timeout on their side.
+  return new pg.Pool({
+    connectionString: databaseUrl,
+    max: 10,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 4000,
+  });
 }
 
 /** One transaction on one connection; rolled back on any error. */

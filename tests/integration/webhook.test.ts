@@ -166,4 +166,71 @@ describe('POST /webhooks/payments', () => {
       (await t.app.inject({ method: 'GET', url: '/health' })).statusCode,
     ).toBe(200);
   });
+
+  it('applies two different events for one order once, and flags the second as a possible double charge', async () => {
+    const id = await makeOrder(t.app, 33);
+    const [a, b] = [
+      eventBody('payment.succeeded', id, 3300),
+      eventBody('payment.succeeded', id, 3300),
+    ];
+    const [ra, rb] = await Promise.all([
+      post(a, signed(a)),
+      post(b, signed(b)),
+    ]);
+    expect([ra.statusCode, rb.statusCode]).toEqual([200, 200]);
+    const outcomes = [
+      ra.json<{ outcome: string }>().outcome,
+      rb.json<{ outcome: string }>().outcome,
+    ].sort();
+    expect(outcomes).toEqual(['paid', 'second_payment']);
+    expect(await statusOf(t.app, id)).toBe('paid');
+  });
+
+  it('loses nothing when the database fails halfway: the event is not stored, and the retry works', async () => {
+    const id = await makeOrder(t.app, 58);
+    const raw = eventBody('payment.succeeded', id, 5800);
+    // A trigger that makes the order update fail, after the event row is written.
+    await t.pool.query(`
+      CREATE OR REPLACE FUNCTION fail_update() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'simulated crash'; END $$ LANGUAGE plpgsql;
+      CREATE TRIGGER fail_update BEFORE UPDATE ON orders
+        FOR EACH ROW EXECUTE FUNCTION fail_update();`);
+    try {
+      const res = await post(raw, signed(raw));
+      expect(res.statusCode).toBe(500);
+      expect(res.body).not.toContain('simulated');
+      expect(
+        (await t.pool.query('SELECT 1 FROM webhook_events')).rowCount,
+      ).toBe(0);
+      expect(await statusOf(t.app, id)).toBe('pending');
+    } finally {
+      await t.pool.query('DROP TRIGGER fail_update ON orders');
+    }
+    // Brindlepay retries the same request: now it goes through.
+    expect((await post(raw, signed(raw))).statusCode).toBe(200);
+    expect(await statusOf(t.app, id)).toBe('paid');
+  });
+
+  it('accepts a delivery with no content-type header', async () => {
+    const id = await makeOrder(t.app, 9);
+    const raw = eventBody('payment.succeeded', id, 900);
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/webhooks/payments',
+      headers: signed(raw),
+      payload: raw,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(await statusOf(t.app, id)).toBe('paid');
+  });
+
+  it('refuses an event with the right signature but a payment with no amount', async () => {
+    const raw = JSON.stringify({
+      id: eventId(),
+      type: 'payment.succeeded',
+      created: now(),
+      data: { orderRef: 'x', currency: 'GBP' },
+    });
+    expect((await post(raw, signed(raw))).statusCode).toBe(400);
+  });
 });

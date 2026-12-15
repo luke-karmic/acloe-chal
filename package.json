@@ -14,6 +14,7 @@
     "test:integration": "vitest run --project integration",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "check": "node check/check.js http://localhost:3000",
+    "load": "tsx --env-file-if-exists=.env.local scripts/load.ts",
     "check:real": "node check/check.js http://localhost:3000 --real"
   },
   "dependencies": {

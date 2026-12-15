@@ -23,13 +23,16 @@ the moment it enters. Every webhook is safe to run twice and safe to crash halfw
 | Docker | any | Postgres, from `docker-compose.yml` |
 
 ```bash
-nvm use
+corepack enable                   # once, if `pnpm` is not installed (ships with Node)
 pnpm install
 cp .env.example .env.local        # the webhook secret and a review-page password
 docker compose up -d --wait       # Postgres on localhost:5433
 pnpm migrate                      # creates the tables
 pnpm start                        # http://localhost:3000
 ```
+
+No pnpm? `npm install`, then `npm run migrate` and `npm start` work the same (the scripts are plain
+`tsx` commands). Dele's page: <http://localhost:3000/review> (any user name, password `change-me`).
 
 In another terminal, with the challenge's `check.js` (a copy is in `check/`, unchanged):
 
@@ -45,8 +48,9 @@ database, set `DATABASE_URL`.
 | Command | What it does |
 |---|---|
 | `pnpm verify` | Format, lint, types, 53 unit tests |
-| `pnpm test:integration` | 19 tests against real Postgres, in a database of their own (`kerbwise_test`) |
+| `pnpm test:integration` | 26 tests against real Postgres, in a database of their own (`kerbwise_test`) |
 | `pnpm migrate` | Applies `migrations/*.sql`, once each |
+| `pnpm load [orders] [concurrency]` | Creates orders, pays each by signed webhook sent twice, then checks every order is paid exactly once |
 
 ## The API
 
@@ -55,7 +59,9 @@ database, set `DATABASE_URL`.
 | `POST /orders` | `{ customerName, email, amount, currency: "GBP" }` (amount in pounds, 2 decimals at most) makes a `pending` order: 201. Bad input: 422. Optional `Idempotency-Key` header: the same key always returns the same order |
 | `GET /orders/:id` | The order, with the email masked (`a***@mail.example`), or 404 |
 | `POST /webhooks/payments` | Brindlepay's events. 401 for a bad or missing signature; 400 for a body that can never work; 200 for everything understood, including odd cases that need a person |
-| `GET /review` | Dele's page: payments to check. Any user name, `ADMIN_TOKEN` as password (or `Authorization: Bearer`). `?format=json` for the same list |
+| `GET /review` | Dele's page: payments to check, with a **Done** button on each. Any user name, `ADMIN_TOKEN` as password (or `Authorization: Bearer`). `?format=json` for the same list |
+| `POST /review/:id/resolve` | What Done does. Same sign-in; refuses a form from another site |
+| `GET /health` | 200 only if the database answers (503 otherwise) |
 
 ## How a payment is handled
 
@@ -78,10 +84,11 @@ tested without Postgres.
 | `check.js`, Step 1 | **5 of 5 passed** (15 December 2026) |
 | `check.js --real` | Output and my reading of every line: [`DECISIONS.md`](DECISIONS.md) |
 | Unit tests | **53** passed: signatures (rotation, garbled headers, old and future timestamps, exact bytes), money, order validation, the payment rules |
-| Integration tests | **19** passed: webhook paid / wrong signature / missing signature / spacing / duplicate delivered at once / old retry / wrong amount / late failed / second payment / unknown order, refund and new type / bad body, and orders: create, read, 404, bad input, the same checkout key sent twice at once |
+| Integration tests | **26** passed. Webhook: paid, wrong or missing signature, spacing, a duplicate delivered at once, two different events for one order at once, old retry, wrong amount, late failed, second payment, unknown order, refund and new type, bad body, no content-type, **a database failure halfway (nothing stored, the retry then succeeds)**. Orders: create, read, 404, bad input, the same checkout key sent twice at once. Review page: sign-in, Done, wrong origin |
+| `pnpm load 2000 50` | 2,000 customers, 8,000 requests, **4,900 requests/s, p99 27 ms, slowest 79 ms**, every order paid exactly once (each webhook sent twice). 2,000 orders is more than a busy December day for a shop-sized platform; Brindlepay's limit is 5 s |
 
-Not measured: behaviour at ten times the load (one small server, one database, tiny transactions;
-I have not tested it), a real Brindlepay, a restart in the middle of a delivery.
+Not measured: a real Brindlepay, a restart in the middle of a delivery (the rollback is tested; the
+restart itself is not), load on a machine other than this laptop with Postgres in Docker.
 
 ## AI use
 

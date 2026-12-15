@@ -83,6 +83,12 @@ requests.
 **I. Two signatures.** Either may match (secret rotation). Every candidate is compared in constant
 time, with no early exit.
 
+**If the database is slow or down.** Every query has a 4 second limit and waiting for a connection
+gives up after 3, so we answer with a fast 500 inside Brindlepay's 5 seconds. Brindlepay retries a 500;
+because nothing is stored until the whole transaction commits, the retry is a clean second try
+(there is a test that makes the update fail halfway). `GET /health` checks the database too, so a
+monitor can tell "up" from "answering but useless".
+
 **L. Rubbish.** No or garbled signature: 401. A correctly signed body that is not JSON, or a payment
 event with no amount: 400 (we understood it and it can never work; retrying will not help). The
 server stays up: the check ends with a GET that answers 200. No stack trace ever leaves the API.
@@ -92,7 +98,9 @@ server stays up: the check ends with a GET that answers 200. No stack trace ever
 - **`GET /review`** is a plain page of everything odd: wrong amounts, payments for unknown orders,
   possible double charges, refunds. What happened in a sentence, the customer's name, the order.
   Sign in from a browser with any user name and the `ADMIN_TOKEN` as the password. `?format=json`
-  gives the same list. The page changes nothing; Dele decides.
+  gives the same list. **Done** removes an item once Dele has dealt with it. Nothing on the page
+  changes an order or moves money: Dele decides, then presses Done. Because a browser re-sends saved
+  sign-in details to any form, the Done route refuses a request whose `Origin` is another site.
 - **Emails are private.** The API shows `a***@mail.example`, never the full address; the review page
   has no email; the log has none (Fastify logs method, path and status, never bodies); stored events
   contain only what Brindlepay sends (no email). The full address is stored once, in `orders`,
@@ -100,12 +108,19 @@ server stays up: the check ends with a GET that answers 200. No stack trace ever
 - **Order ids are random UUIDs.** Sequential ids (1057, 1058) let anyone walk `GET /orders/1`,
   `/2`, `/3` and read names and amounts. Brindlepay's `orderRef` carries the id back unchanged.
 
+## How it holds up
+
+`pnpm load 2000 50`: 2,000 customers, each with an order, a signed payment sent twice, and a read-back,
+8,000 requests in 1.6 s on a laptop (4,900 requests/s, p99 27 ms, slowest 79 ms). Every order was
+paid exactly once and no duplicate event was stored twice. That is nowhere near the limit, so I did
+not add a queue. Not tested: a real network, a smaller server, a restart mid-delivery.
+
 ## What I left out, and why
 
 | Left out | Why |
 |---|---|
 | Catching up from `GET /v1/payments?since=` after downtime | Retries for 24 hours cover most outages, and I cannot call the real service. This is the real fix for an outage longer than a day, and the next thing to build |
-| A "resolve" button on the review page | The list will grow. View-only was the part Hannah asked for; resolving is one small route |
+| Who resolved an item, and notes on it | Done is a plain button with no user names. Add both once there is more than one person |
 | Authentication on `GET /orders/:id` | There is no login in the brief. Unguessable ids and a masked email limit the harm; real auth belongs with the shops' login |
 | Rate limiting, request IDs, alerts when the list is not empty | One small server and one afternoon. Alerting Dele is more useful than rate limiting |
 | Refund handling, partial payments, multiple payments per order | Brindlepay said refunds are by hand; I made sure a person is told |
